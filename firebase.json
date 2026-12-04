@@ -1,0 +1,28 @@
+{
+  "functions": {
+    "source": "functions",
+    "codebase": "default"
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "needlefull",
+          "appId": "1:646101480702:android:13c32575411e9a2884a1af",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "needlefull",
+          "configurations": {
+            "android": "1:646101480702:android:13c32575411e9a2884a1af"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "646101480702",
+    "project_id": "needlefull",
+    "storage_bucket": "needlefull.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:646101480702:android:13c32575411e9a2884a1af",
+        "android_client_info": {
+          "package_name": "com.example.needlefull"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB4mzJYXJjH190i7ej7krhQs236f-vcYd4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
