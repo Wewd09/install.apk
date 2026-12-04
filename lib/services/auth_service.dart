@@ -1,6 +1,9 @@
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/app_user.dart';
 
@@ -14,8 +17,9 @@ class AuthService {
 
   static FirebaseAuth get _auth => FirebaseAuth.instance;
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
-  static FirebaseFunctions get _functions =>
-      FirebaseFunctions.instanceFor(region: 'us-central1');
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static const String _temporaryPasswordKeyPrefix =
+      'needlefull_registration_password_';
 
   /// Signs in with email/password and returns the user's profile
   /// (including their role), or null if the account has no user document.
@@ -67,50 +71,135 @@ class AuthService {
     }
   }
 
-  /// Sends a short-lived email OTP through the trusted registration backend.
-  static Future<void> requestEmailOtp(String email) async {
+  /// Creates a temporary Auth account and sends Firebase's verification link.
+  static Future<void> startCustomerRegistration(String email) async {
     try {
-      await _functions.httpsCallable('requestEmailOtp').call({
-        'email': email.trim(),
-      });
-    } on FirebaseFunctionsException catch (e) {
-      throw AuthException(_friendlyFunctionsError(e));
-    }
-  }
+      final temporaryPassword = _generateTemporaryPassword();
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: temporaryPassword,
+      );
+      final user = credential.user;
+      if (user == null || user.email == null) {
+        throw const AuthException('Could not create the account.');
+      }
 
-  /// Verifies an OTP and returns a one-time registration token.
-  static Future<String> verifyEmailOtp(String email, String code) async {
-    try {
-      final result = await _functions.httpsCallable('verifyEmailOtp').call({
-        'email': email.trim(),
-        'code': code.trim(),
-      });
-      final data = result.data;
-      if (data is Map && data['registrationToken'] is String) {
-        return data['registrationToken'] as String;
+      await _secureStorage.write(
+        key: _temporaryPasswordKeyPrefix + user.uid,
+        value: temporaryPassword,
+      );
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_friendlyAuthError(e));
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw const AuthException(
+          'The account was created, but its profile could not be saved. '
+          'Check Firestore rules for the signed-in user.',
+        );
       }
       throw const AuthException(
-        'The verification service returned an invalid response. Please retry.',
+        'Could not finish setting up registration. Please try again.',
       );
-    } on FirebaseFunctionsException catch (e) {
-      throw AuthException(_friendlyFunctionsError(e));
+    } on PlatformException {
+      throw const AuthException(
+        'Could not securely prepare registration on this device.',
+      );
     }
   }
 
-  /// Completes registration on the trusted backend after OTP verification.
-  static Future<void> completeEmailRegistration({
-    required String email,
-    required String registrationToken,
-    required String password,
-  }) async {
+  /// Finishes a verified customer's account and signs out to show login.
+  static Future<void> completeCustomerPasswordSetup(String password) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const AuthException(
+        'Your registration session has expired. Please start again.',
+      );
+    }
+
+    final temporaryPasswordKey = _temporaryPasswordKeyPrefix + user.uid;
     try {
-      await _functions.httpsCallable('completeEmailRegistration').call({
-        'email': email.trim(),
-        'registrationToken': registrationToken,
-        'password': password,
-      });
-    } on FirebaseFunctionsException catch (e) {
-      throw AuthException(_friendlyFunctionsError(e));
+      await user.reload();
+      if (!user.emailVerified) {
+        throw const AuthException(
+          'Verify your email before setting a password.',
+        );
+      }
+      final email = user.email;
+      if (email == null) {
+        throw const AuthException('The verified account has no email address.');
+      }
+
+      final temporaryPassword = await _secureStorage.read(
+        key: temporaryPasswordKey,
+      );
+      if (temporaryPassword != null) {
+        try {
+          await user.reauthenticateWithCredential(
+            EmailAuthProvider.credential(
+              email: email,
+              password: temporaryPassword,
+            ),
+          );
+        } on FirebaseAuthException catch (e) {
+          if (e.code != 'wrong-password' && e.code != 'invalid-credential') {
+            rethrow;
+          }
+          await user.reauthenticateWithCredential(
+            EmailAuthProvider.credential(email: email, password: password),
+          );
+        }
+      }
+      await user.updatePassword(password);
+      await _db.collection('users').doc(user.uid).set({
+        'email': email,
+        'role': 'customer',
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      await _secureStorage.delete(key: temporaryPasswordKey);
+      await _auth.signOut();
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_friendlyAuthError(e));
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw const AuthException(
+          'Your password was set, but the profile could not be updated. '
+          'Check Firestore rules and try again.',
+        );
+      }
+      throw const AuthException(
+        'Could not finish setting up the account. Please try again.',
+      );
+    } on PlatformException {
+      throw const AuthException(
+        'Could not securely finish registration on this device.',
+      );
+    }
+  }
+
+  static Future<bool> hasPendingPasswordSetup() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    try {
+      return await _secureStorage.read(
+            key: _temporaryPasswordKeyPrefix + user.uid,
+          ) !=
+          null;
+    } on PlatformException {
+      throw const AuthException(
+        'Could not securely resume registration on this device.',
+      );
+    }
+  }
+
+  static Future<bool> refreshCurrentEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    try {
+      await user.reload();
+      return user.emailVerified;
+    } on FirebaseAuthException catch (e) {
+      throw AuthException(_friendlyAuthError(e));
     }
   }
 
@@ -157,27 +246,6 @@ class AuthService {
 
   static String? get currentEmail => _auth.currentUser?.email;
 
-  static String _friendlyFunctionsError(FirebaseFunctionsException e) {
-    switch (e.code) {
-      case 'invalid-argument':
-        return e.message ?? 'Please check the information you entered.';
-      case 'not-found':
-        return e.message ?? 'No active verification code was found.';
-      case 'deadline-exceeded':
-        return e.message ??
-            'The verification code has expired. Request a new one.';
-      case 'resource-exhausted':
-        return e.message ?? 'Too many attempts. Please wait and try again.';
-      case 'already-exists':
-        return e.message ?? 'An account with this email already exists.';
-      case 'failed-precondition':
-        return e.message ??
-            'Please restart registration and request a new code.';
-      default:
-        return e.message ?? 'Registration failed. Please try again.';
-    }
-  }
-
   static String _friendlyAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'invalid-email':
@@ -194,9 +262,30 @@ class AuthService {
         return 'An account with this email already exists';
       case 'weak-password':
         return 'Password is too weak (min 6 characters)';
+      case 'requires-recent-login':
+        return 'Your registration session expired. Please sign in or restart '
+            'registration to set your password.';
       default:
         return e.message ?? 'Authentication failed';
     }
+  }
+
+  static String _generateTemporaryPassword() {
+    const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const lower = 'abcdefghijkmnopqrstuvwxyz';
+    const digits = '23456789';
+    const symbols = '!@#\$%_-';
+    const alphabet = '$upper$lower$digits$symbols';
+    final random = Random.secure();
+    final characters = <String>[
+      upper[random.nextInt(upper.length)],
+      lower[random.nextInt(lower.length)],
+      digits[random.nextInt(digits.length)],
+      symbols[random.nextInt(symbols.length)],
+      ...List.generate(44, (_) => alphabet[random.nextInt(alphabet.length)]),
+    ];
+    characters.shuffle(random);
+    return characters.join();
   }
 }
 

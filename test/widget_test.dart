@@ -30,7 +30,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Register with your email'), findsOneWidget);
-    expect(find.text('Send verification code'), findsOneWidget);
+    expect(find.text('Send verification email'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
 
@@ -38,12 +38,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: SetPasswordScreen(
-          email: 'person@example.com',
-          registrationToken: 'registration-token',
-        ),
-      ),
+      const MaterialApp(home: SetPasswordScreen(email: 'person@example.com')),
     );
 
     await tester.enterText(find.byType(TextField).at(0), 'Secret123');

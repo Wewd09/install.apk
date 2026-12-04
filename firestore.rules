@@ -13,14 +13,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /emailOtpRequests/{document=**} {
-      allow read, write: if false;
-    }
-
-    match /emailOtpRateLimits/{document=**} {
-      allow read, write: if false;
-    }
-
     match /{document=**} {
       allow read, write: if false;
     }

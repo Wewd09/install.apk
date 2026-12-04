@@ -5,12 +5,18 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import 'customerdashboard.dart';
+import 'set_password_screen.dart';
 
 /// Shown after registration (and when signing in with an unverified email).
 /// Polls Firebase Auth until the user clicks the verification link, then
 /// completes registration and opens the customer dashboard.
 class EmailVerificationScreen extends StatefulWidget {
-  const EmailVerificationScreen({super.key});
+  final bool setPasswordAfterVerification;
+
+  const EmailVerificationScreen({
+    super.key,
+    this.setPasswordAfterVerification = false,
+  });
 
   @override
   State<EmailVerificationScreen> createState() =>
@@ -44,13 +50,23 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       if (!mounted) return;
       if (user.emailVerified) {
         _pollTimer?.cancel();
+        if (widget.setPasswordAfterVerification) {
+          final email = user.email;
+          if (email == null) {
+            setState(() => _message = 'The verified account has no email.');
+            return;
+          }
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(builder: (_) => SetPasswordScreen(email: email)),
+          );
+          return;
+        }
         await AuthService.completeCustomerRegistration();
         final appUser = await AuthService.currentUser();
         if (!mounted) return;
         if (appUser == null) return;
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-              builder: (_) => CustomerDashboard(user: appUser)),
+          MaterialPageRoute(builder: (_) => CustomerDashboard(user: appUser)),
         );
       }
     } finally {
@@ -84,16 +100,21 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.mark_email_read_outlined,
-                      size: 64, color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.mark_email_read_outlined,
+                    size: 64,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(height: 12),
-                  Text('Check your email',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall),
+                  Text(
+                    'Check your email',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     'We sent a verification link to $email.\n'
-                    'Click the link, then this screen will continue automatically.',
+                    'Open the link on this device, then return to the app to continue.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
@@ -103,13 +124,19 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     child: const Text("I've verified my email"),
                   ),
                   const SizedBox(height: 8),
-                  TextButton(onPressed: _resend, child: const Text('Resend email')),
+                  TextButton(
+                    onPressed: _resend,
+                    child: const Text('Resend email'),
+                  ),
                   if (_message != null) ...[
                     const SizedBox(height: 12),
-                    Text(_message!,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      _message!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                 ],
               ),

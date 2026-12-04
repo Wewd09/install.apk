@@ -2,39 +2,35 @@
 
 ## Email registration
 
-Registration uses Firebase callable functions and Resend:
+Registration uses Firebase Authentication's email verification link, so it
+does not require Cloud Functions or a Firebase billing account:
 
-1. The user submits an email address and receives a six-digit OTP.
-2. The user verifies the OTP, then sets and confirms a password.
-3. The backend creates a verified Firebase Authentication account and its
-   `users/{uid}` customer profile. The app returns to login; it does not
-   automatically sign the new user in.
+1. The user submits an email address.
+2. The app creates an unverified Firebase Auth account with a random temporary
+   password and sends Firebase's verification email.
+3. After the email is verified, the user sets and confirms a password.
+4. The app saves the customer profile, clears the temporary password from
+   secure device storage, signs out, and returns to login.
 
-The OTP is valid for 10 minutes, can be checked up to five times, and can be
-resent once per minute. Requests are also rate-limited per IP. Firestore stores
-only an HMAC of the OTP and a one-time registration token; clients cannot read
-or write those records.
+The temporary password is held only in device secure storage while setup is
+pending; it is never shown to the user. Registration can resume after reopening
+the app while the Firebase session and secure storage are still available.
 
-### Configure and deploy
+### Firebase setup
 
-1. Enable Firebase Authentication with the Email/Password provider and create
-   the Firestore database.
-2. Set up Resend and verify the sender address/domain used for `EMAIL_FROM`.
-   Cloud Functions deployment requires a Firebase project on the Blaze plan.
-3. Configure the secrets without putting them in source control:
-
-   ```powershell
-   firebase functions:secrets:set RESEND_API_KEY
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   firebase functions:secrets:set OTP_PEPPER
-   ```
-
-   Use the generated random value as `OTP_PEPPER`. During deployment, provide
-   `EMAIL_FROM` in the format `Needlefull <verified-sender@example.com>`.
-4. Deploy the callable functions and Firestore rules:
+1. In the Firebase Console for project `needlefull`, enable **Authentication →
+   Sign-in method → Email/Password**.
+2. Confirm the Firestore database exists. The app stores customer profiles in
+   `users/{uid}`.
+3. In **Authentication → Templates**, ensure the **Email address verification**
+   template is enabled.
+4. If the deployed Firestore rules need updating, review `firestore.rules`
+   before deploying; deployment replaces the project's existing rules. Then
+   run:
 
    ```powershell
-   firebase deploy --only functions,firestore:rules
+   firebase deploy --project needlefull --only firestore:rules
    ```
 
-Functions run in `us-central1`, matching the Flutter client configuration.
+No Resend account, Cloud Functions deployment, API key, or billing plan is
+needed for this verification-link flow.

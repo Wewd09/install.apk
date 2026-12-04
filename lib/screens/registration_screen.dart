@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
-import 'email_otp_screen.dart';
+import 'email_verification_screen.dart';
 
 class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({super.key});
@@ -20,7 +20,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     super.dispose();
   }
 
-  Future<void> _sendCode() async {
+  Future<void> _register() async {
     final email = _emailCtrl.text.trim();
     if (!RegExp(r'^[\w.+-]+@[\w-]+\.[\w.]+$').hasMatch(email)) {
       _showMessage('Please enter a valid email address');
@@ -29,10 +29,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
     setState(() => _loading = true);
     try {
-      await AuthService.requestEmailOtp(email);
+      await AuthService.startCustomerRegistration(email);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => EmailOtpScreen(email: email)),
+        MaterialPageRoute(
+          builder: (_) =>
+              const EmailVerificationScreen(setPasswordAfterVerification: true),
+        ),
       );
     } on AuthException catch (e) {
       _showMessage(e.message);
@@ -66,7 +69,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'We will send you a one-time verification code.',
+                    'We will email you a verification link. You can set your '
+                    'password after verifying your email.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
@@ -82,14 +86,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                   ),
                   const SizedBox(height: 24),
                   FilledButton(
-                    onPressed: _loading ? null : _sendCode,
+                    onPressed: _loading ? null : _register,
                     child: _loading
                         ? const SizedBox(
                             height: 20,
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Send verification code'),
+                        : const Text('Send verification email'),
                   ),
                 ],
               ),

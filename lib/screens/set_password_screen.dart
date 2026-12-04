@@ -5,13 +5,8 @@ import 'login_screen.dart';
 
 class SetPasswordScreen extends StatefulWidget {
   final String email;
-  final String registrationToken;
 
-  const SetPasswordScreen({
-    super.key,
-    required this.email,
-    required this.registrationToken,
-  });
+  const SetPasswordScreen({super.key, required this.email});
 
   @override
   State<SetPasswordScreen> createState() => _SetPasswordScreenState();
@@ -44,11 +39,7 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
 
     setState(() => _loading = true);
     try {
-      await AuthService.completeEmailRegistration(
-        email: widget.email,
-        registrationToken: widget.registrationToken,
-        password: password,
-      );
+      await AuthService.completeCustomerPasswordSetup(password);
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(

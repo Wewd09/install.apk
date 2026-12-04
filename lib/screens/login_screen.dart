@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../models/app_user.dart';
 import '../services/auth_service.dart';
@@ -7,6 +8,7 @@ import 'customerdashboard.dart';
 import 'email_verification_screen.dart';
 import 'employeedashboard.dart';
 import 'registration_screen.dart';
+import 'set_password_screen.dart';
 
 /// Single sign-in screen for all roles. After Firebase Auth succeeds, the
 /// user's role is read from their `users/{uid}` Firestore document and the
@@ -37,6 +39,11 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       });
     }
+    if (Firebase.apps.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _resumePendingRegistration();
+      });
+    }
   }
 
   @override
@@ -62,6 +69,24 @@ class _LoginScreenState extends State<LoginScreen> {
   void _showError(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _resumePendingRegistration() async {
+    try {
+      if (!await AuthService.hasPendingPasswordSetup()) return;
+      final email = AuthService.currentEmail;
+      if (email == null) return;
+      final emailVerified = await AuthService.refreshCurrentEmailVerified();
+      if (!mounted) return;
+
+      final screen = emailVerified
+          ? SetPasswordScreen(email: email)
+          : const EmailVerificationScreen(setPasswordAfterVerification: true);
+      Navigator.of(context)
+          .pushReplacement(MaterialPageRoute(builder: (_) => screen));
+    } on AuthException catch (e) {
+      if (mounted) _showError(e.message);
+    }
   }
 
   Future<void> _login() async {
